@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>만다라 컬러링판 · Day 31</title>
+<meta name="description" content="대칭이 자동으로 칠해지는 만다라 캔버스. 초3~6 미술 시간 집중 활동용. 단일 HTML, 정적, 오프라인 가능." />
+<style>
+  :root {
+    --canvas: #090909;
+    --surface-1: #141414;
+    --surface-2: #1c1c1c;
+    --ink: #ffffff;
+    --ink-muted: #999999;
+    --accent: #0099ff;
+    --hairline: #262626;
+    --hairline-soft: #1a1a1a;
+    --grad-violet: #6a4cf5;
+    --grad-magenta: #d44df0;
+    --grad-orange: #ff7a3d;
+    --r-md: 10px;
+    --r-lg: 15px;
+    --r-xl: 20px;
+    --r-pill: 100px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Pretendard Variable", "Apple SD Gothic Neo", "Noto Sans KR", Inter, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--canvas); color: var(--ink); font-family: var(--font-sans); }
+  body { min-height: 100vh; -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+  .topbar {
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--hairline);
+    position: sticky; top: 0; z-index: 10;
+    background: var(--canvas);
+  }
+  .brand {
+    display: flex; align-items: center; gap: 12px;
+    font-size: 14px; font-weight: 500; letter-spacing: -0.14px;
+  }
+  .brand-mark {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: conic-gradient(from 0deg, var(--grad-violet), var(--grad-magenta), var(--grad-orange), var(--grad-violet));
+    display: inline-block;
+  }
+  .brand-meta { color: var(--ink-muted); font-size: 13px; letter-spacing: -0.13px; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 24px;
+    padding: 24px;
+    max-width: 1280px;
+    margin: 0 auto;
+  }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; padding: 16px; gap: 16px; }
+  }
+
+  .panel {
+    background: var(--surface-1);
+    border-radius: var(--r-xl);
+    padding: 20px;
+    display: flex; flex-direction: column; gap: 18px;
+    max-height: calc(100vh - 120px);
+    overflow-y: auto;
+  }
+  @media (max-width: 900px) {
+    .panel { max-height: none; overflow: visible; }
+  }
+  .panel h2 {
+    font-size: 11px; font-weight: 500; letter-spacing: 0.08em;
+    color: var(--ink-muted); text-transform: uppercase;
+    margin: 0 0 8px;
+  }
+  .group { display: flex; flex-direction: column; gap: 8px; }
+
+  /* Segmented control (대칭 차수) */
+  .seg {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: var(--canvas);
+    border-radius: var(--r-pill);
+    padding: 4px;
+    gap: 0;
+  }
+  .seg button {
+    appearance: none; border: 0; background: transparent;
+    color: var(--ink-muted);
+    height: 36px;
+    border-radius: var(--r-pill);
+    font: 500 13px/1 var(--font-sans);
+    letter-spacing: -0.13px;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  .seg button:hover { color: var(--ink); }
+  .seg button[aria-pressed="true"] {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+
+  /* Palette */
+  .palette {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+  }
+  .swatch {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    border: 1px solid var(--hairline);
+    cursor: pointer;
+    position: relative;
+    transition: transform 150ms ease, box-shadow 150ms ease;
+    appearance: none;
+    padding: 0;
+  }
+  .swatch:hover { box-shadow: 0 0 0 2px var(--hairline) inset; }
+  .swatch[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px rgba(0,153,255,0.18);
+  }
+  .swatch[aria-pressed="true"]::after {
+    content: "";
+    position: absolute; inset: 0; margin: auto;
+    width: 30%; height: 30%;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.95);
+    mix-blend-mode: difference;
+  }
+  .swatch-custom-wrap {
+    display: flex; align-items: center; gap: 10px;
+    margin-top: 6px;
+    font-size: 12px; color: var(--ink-muted);
+  }
+  .swatch-custom-wrap input[type="color"] {
+    width: 36px; height: 36px; padding: 0; border: 1px solid var(--hairline);
+    border-radius: 50%; background: transparent; cursor: pointer;
+  }
+
+  /* Slider */
+  .slider-row { display: flex; align-items: center; gap: 12px; }
+  .slider-row .v {
+    min-width: 40px; text-align: right;
+    font: 500 13px/1 var(--font-sans);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    flex: 1;
+    appearance: none;
+    background: transparent;
+    height: 28px;
+  }
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 2px; background: var(--hairline);
+  }
+  input[type="range"]::-moz-range-track { height: 2px; background: var(--hairline); }
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--ink); border: 0; margin-top: -7px;
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--ink); border: 0; cursor: pointer;
+  }
+
+  /* Tools row */
+  .tools-row {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .btn {
+    appearance: none; border: 0; cursor: pointer;
+    font: 500 13px/1 var(--font-sans);
+    letter-spacing: -0.14px;
+    padding: 12px 14px;
+    border-radius: var(--r-pill);
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  .btn-secondary {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  .btn-secondary:hover { background: #242424; }
+  .btn-secondary[aria-pressed="true"] {
+    background: var(--ink); color: var(--canvas);
+  }
+  .btn-primary {
+    background: var(--ink); color: var(--canvas);
+  }
+  .btn-primary:hover { background: #e6e6e6; }
+  .btn-danger {
+    background: var(--surface-2); color: var(--ink-muted);
+  }
+  .btn-danger:hover { color: var(--ink); }
+
+  /* Templates */
+  .templates {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+  .tpl {
+    appearance: none; border: 1px solid var(--hairline); background: var(--canvas);
+    border-radius: var(--r-md);
+    padding: 6px;
+    cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    color: var(--ink-muted);
+    font-size: 11px; letter-spacing: -0.1px;
+    transition: border-color 150ms ease, color 150ms ease;
+  }
+  .tpl:hover { color: var(--ink); border-color: #3a3a3a; }
+  .tpl[aria-pressed="true"] {
+    border-color: var(--accent); color: var(--ink);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .tpl svg { width: 100%; height: auto; display: block; aspect-ratio: 1/1; }
+
+  /* Stage */
+  .stage {
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+  }
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    max-width: min(90vmin, 720px);
+    background: radial-gradient(circle at center, #0e0e0e 0%, var(--canvas) 70%);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-xl);
+    overflow: hidden;
+    touch-action: none;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 10px 30px rgba(0,0,0,0.25);
+  }
+  .canvas-wrap canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    display: block;
+  }
+  .canvas-wrap canvas.guide { pointer-events: none; opacity: 0.18; }
+  .canvas-wrap canvas.ink-canvas { background: transparent; }
+  .canvas-wrap canvas.overlay { pointer-events: none; opacity: 0.5; }
+
+  .stage-hint {
+    font-size: 12px; letter-spacing: -0.12px;
+    color: var(--ink-muted);
+  }
+  .stage-hint kbd {
+    background: var(--surface-2); border: 1px solid var(--hairline);
+    border-radius: 4px; padding: 1px 6px; font-size: 11px;
+    color: var(--ink);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  .save-row {
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .check-row {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: var(--ink-muted); letter-spacing: -0.12px;
+  }
+  input[type="checkbox"] { accent-color: var(--accent); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 24px;
+    transform: translateX(-50%);
+    background: var(--surface-2); color: var(--ink);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-pill);
+    padding: 10px 16px;
+    font-size: 13px; letter-spacing: -0.13px;
+    opacity: 0; pointer-events: none;
+    transition: opacity 200ms ease, transform 200ms ease;
+    z-index: 20;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    display: none; align-items: center; justify-content: center;
+    z-index: 30;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--surface-1);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-xl);
+    padding: 24px;
+    max-width: 360px; width: calc(100% - 32px);
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .modal h3 { margin: 0; font-size: 18px; letter-spacing: -0.5px; font-weight: 600; }
+  .modal p { margin: 0; color: var(--ink-muted); font-size: 14px; line-height: 1.4; }
+  .modal .actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span>만다라 컬러링판</span>
+      <span class="brand-meta">· Day 31</span>
+    </div>
+    <div class="brand-meta" aria-label="안내">한 칸을 칠하면 대칭으로 같이 칠해집니다</div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel" aria-label="도구">
+      <div class="group">
+        <h2>대칭 차수</h2>
+        <div class="seg" role="radiogroup" aria-label="대칭 차수">
+          <button type="button" role="radio" aria-pressed="false" data-sym="4">4</button>
+          <button type="button" role="radio" aria-pressed="false" data-sym="6">6</button>
+          <button type="button" role="radio" aria-pressed="true"  data-sym="8">8</button>
+          <button type="button" role="radio" aria-pressed="false" data-sym="12">12</button>
+        </div>
+        <div class="check-row">
+          <input id="reflect" type="checkbox" checked />
+          <label for="reflect">거울 반사 함께 적용</label>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>색</h2>
+        <div class="palette" id="palette" role="radiogroup" aria-label="색 선택"></div>
+        <div class="swatch-custom-wrap">
+          <input id="customColor" type="color" value="#ffd166" aria-label="사용자 정의 색" />
+          <label for="customColor">사용자 정의</label>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>굵기</h2>
+        <div class="slider-row">
+          <input id="size" type="range" min="2" max="24" step="1" value="6" aria-label="펜 굵기" />
+          <span class="v"><span id="sizeVal">6</span>px</span>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>도구</h2>
+        <div class="tools-row">
+          <button id="penBtn" type="button" class="btn btn-secondary" aria-pressed="true">펜</button>
+          <button id="eraserBtn" type="button" class="btn btn-secondary" aria-pressed="false">지우개</button>
+          <button id="undoBtn" type="button" class="btn btn-secondary">되돌리기 (U)</button>
+          <button id="clearBtn" type="button" class="btn btn-danger">전체 지우기 (C)</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>가이드 패턴 (1~5)</h2>
+        <div class="templates" id="templates" role="radiogroup" aria-label="가이드 패턴"></div>
+      </div>
+
+      <div class="group save-row">
+        <h2>저장</h2>
+        <div class="check-row">
+          <input id="includeGuide" type="checkbox" />
+          <label for="includeGuide">PNG에 가이드 라인 포함</label>
+        </div>
+        <button id="saveBtn" type="button" class="btn btn-primary">PNG로 저장 (S)</button>
+      </div>
+    </aside>
+
+    <section class="stage" aria-label="만다라 캔버스">
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="bg" class="guide" aria-hidden="true"></canvas>
+        <canvas id="ink" class="ink-canvas" role="img" aria-label="만다라 그림판. 드래그해 그리세요. 대칭으로 함께 칠해집니다."></canvas>
+        <canvas id="cursor" class="overlay" aria-hidden="true"></canvas>
+      </div>
+      <p class="stage-hint">
+        단축키 — <kbd>U</kbd> 되돌리기 · <kbd>C</kbd> 전체 지우기 · <kbd>S</kbd> 저장 · <kbd>[</kbd>/<kbd>]</kbd> 굵기 ±
+      </p>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="modal-backdrop" id="confirm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal">
+      <h3 id="confirmTitle">전체 지울까요?</h3>
+      <p>지금까지 그린 모든 선이 사라집니다. 되돌릴 수 없습니다.</p>
+      <div class="actions">
+        <button id="confirmCancel" type="button" class="btn btn-secondary">취소</button>
+        <button id="confirmOk" type="button" class="btn btn-primary">전체 지우기</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+"use strict";
+
+// ---------- Palette ----------
+const PALETTE = [
+  ["#ffffff", "흰색"],
+  ["#ffd166", "노랑"],
+  ["#ff9f1c", "주황"],
+  ["#ef476f", "빨강"],
+  ["#ff70a6", "분홍"],
+  ["#d44df0", "마젠타"],
+  ["#6a4cf5", "보라"],
+  ["#0099ff", "파랑"],
+  ["#7dd3fc", "하늘"],
+  ["#5eead4", "민트"],
+  ["#4ade80", "초록"],
+  ["#222222", "검정"],
+];
+
+const TEMPLATES = [
+  { id: "blank",  label: "없음" },
+  { id: "rings",  label: "동심원" },
+  { id: "rays",   label: "방사선" },
+  { id: "grid",   label: "격자" },
+  { id: "petals", label: "꽃잎" },
+];
+
+// ---------- State ----------
+const state = {
+  symmetry: 8,
+  reflect: true,
+  color: "#ffd166",
+  customColor: "#ffd166",
+  size: 6,
+  tool: "pen", // 'pen' | 'eraser'
+  template: "blank",
+  includeGuide: false,
+  strokes: [],         // each: { color, size, tool, points: [[x,y],...] }
+  current: null,
+  drawing: false,
+};
+
+// ---------- DOM ----------
+const $ = (sel) => document.querySelector(sel);
+const wrap = $("#canvasWrap");
+const bg = $("#bg");
+const ink = $("#ink");
+const cursor = $("#cursor");
+const bgCtx = bg.getContext("2d");
+const inkCtx = ink.getContext("2d");
+const curCtx = cursor.getContext("2d");
+
+// ---------- Canvas sizing ----------
+let SIZE = 800;
+let DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+function resize() {
+  const rect = wrap.getBoundingClientRect();
+  SIZE = Math.round(Math.min(rect.width, rect.height));
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  for (const c of [bg, ink, cursor]) {
+    c.width = SIZE * DPR;
+    c.height = SIZE * DPR;
+    c.style.width = SIZE + "px";
+    c.style.height = SIZE + "px";
+    const ctx = c.getContext("2d");
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  drawGuide();
+  redrawAll();
+}
+window.addEventListener("resize", resize);
+
+// ---------- Guides ----------
+function drawGuide() {
+  const ctx = bgCtx;
+  ctx.clearRect(0, 0, SIZE, SIZE);
+  ctx.save();
+  ctx.translate(SIZE / 2, SIZE / 2);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 1;
+
+  // center dot
+  ctx.beginPath();
+  ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+
+  const maxR = SIZE / 2 - 4;
+
+  switch (state.template) {
+    case "blank":
+      // axes only (very subtle)
+      ctx.beginPath();
+      for (let i = 0; i < state.symmetry; i++) {
+        const a = (i / state.symmetry) * Math.PI * 2;
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * maxR, Math.sin(a) * maxR);
+      }
+      ctx.stroke();
+      break;
+    case "rings":
+      for (let r = 60; r < maxR; r += 60) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      break;
+    case "rays":
+      ctx.beginPath();
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * maxR, Math.sin(a) * maxR);
+      }
+      ctx.stroke();
+      break;
+    case "grid":
+      ctx.beginPath();
+      for (let r = 80; r < maxR; r += 80) {
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.moveTo(r, 0);
+      }
+      ctx.stroke();
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * maxR, Math.sin(a) * maxR);
+      }
+      ctx.stroke();
+      break;
+    case "petals":
+      const petals = 12;
+      for (let i = 0; i < petals; i++) {
+        const a = (i / petals) * Math.PI * 2;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.ellipse(maxR * 0.45, 0, maxR * 0.35, maxR * 0.14, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, maxR * 0.18, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+  }
+
+  ctx.restore();
+}
+
+// ---------- Stroke rendering ----------
+function applyStrokeStyle(ctx, stroke) {
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = stroke.size;
+  if (stroke.tool === "eraser") {
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.strokeStyle = "rgba(0,0,0,1)";
+  } else {
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = stroke.color;
+  }
+}
+
+function drawStrokeSegment(ctx, stroke, p0, p1) {
+  const cx = SIZE / 2, cy = SIZE / 2;
+  applyStrokeStyle(ctx, stroke);
+  const N = stroke.symmetry;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    drawRotated(ctx, p0, p1, cx, cy, a, false);
+    if (stroke.reflect) {
+      drawRotated(ctx, p0, p1, cx, cy, a, true);
+    }
+  }
+}
+
+function drawRotated(ctx, p0, p1, cx, cy, angle, mirror) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  if (mirror) ctx.scale(1, -1);
+  ctx.beginPath();
+  ctx.moveTo(p0[0] - cx, p0[1] - cy);
+  ctx.lineTo(p1[0] - cx, p1[1] - cy);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawWholeStroke(ctx, stroke) {
+  const pts = stroke.points;
+  if (pts.length < 2) {
+    // single dot
+    const cx = SIZE / 2, cy = SIZE / 2;
+    applyStrokeStyle(ctx, stroke);
+    const N = stroke.symmetry;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      drawDot(ctx, pts[0], cx, cy, a, false, stroke.size);
+      if (stroke.reflect) drawDot(ctx, pts[0], cx, cy, a, true, stroke.size);
+    }
+    return;
+  }
+  for (let i = 1; i < pts.length; i++) {
+    drawStrokeSegment(ctx, stroke, pts[i - 1], pts[i]);
+  }
+}
+
+function drawDot(ctx, p, cx, cy, angle, mirror, size) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  if (mirror) ctx.scale(1, -1);
+  ctx.beginPath();
+  ctx.arc(p[0] - cx, p[1] - cy, size / 2, 0, Math.PI * 2);
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.fill();
+  ctx.restore();
+}
+
+function redrawAll() {
+  inkCtx.save();
+  inkCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  inkCtx.clearRect(0, 0, SIZE, SIZE);
+  for (const s of state.strokes) drawWholeStroke(inkCtx, s);
+  inkCtx.restore();
+  // re-apply default transform
+  inkCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+
+// ---------- Pointer drawing ----------
+function pointerPos(e) {
+  const rect = ink.getBoundingClientRect();
+  return [e.clientX - rect.left, e.clientY - rect.top];
+}
+
+function onPointerDown(e) {
+  e.preventDefault();
+  if (e.button !== undefined && e.button !== 0 && e.pointerType === "mouse") return;
+  ink.setPointerCapture(e.pointerId);
+  const p = pointerPos(e);
+  state.current = {
+    color: state.color,
+    size: state.size,
+    tool: state.tool,
+    symmetry: state.symmetry,
+    reflect: state.reflect,
+    points: [p],
+  };
+  state.drawing = true;
+  // draw single dot in case user just taps
+  drawWholeStroke(inkCtx, state.current);
+}
+
+function onPointerMove(e) {
+  if (!state.drawing || !state.current) return;
+  const p = pointerPos(e);
+  const last = state.current.points[state.current.points.length - 1];
+  // skip tiny moves for perf
+  const dx = p[0] - last[0], dy = p[1] - last[1];
+  if (dx * dx + dy * dy < 0.5) return;
+  drawStrokeSegment(inkCtx, state.current, last, p);
+  state.current.points.push(p);
+}
+
+function onPointerUp(e) {
+  if (!state.drawing) return;
+  state.drawing = false;
+  if (state.current && state.current.points.length > 0) {
+    state.strokes.push(state.current);
+  }
+  state.current = null;
+}
+
+ink.addEventListener("pointerdown", onPointerDown);
+ink.addEventListener("pointermove", onPointerMove);
+ink.addEventListener("pointerup", onPointerUp);
+ink.addEventListener("pointercancel", onPointerUp);
+ink.addEventListener("pointerleave", (e) => { if (state.drawing) onPointerUp(e); });
+
+// ---------- Palette UI ----------
+const paletteEl = $("#palette");
+PALETTE.forEach(([hex, name], idx) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "swatch";
+  b.style.background = hex;
+  b.setAttribute("role", "radio");
+  b.setAttribute("aria-label", name);
+  b.setAttribute("aria-pressed", hex === state.color ? "true" : "false");
+  b.dataset.color = hex;
+  b.addEventListener("click", () => selectColor(hex));
+  paletteEl.appendChild(b);
+});
+
+function selectColor(hex) {
+  state.color = hex;
+  if (state.tool !== "pen") setTool("pen");
+  paletteEl.querySelectorAll(".swatch").forEach((el) => {
+    el.setAttribute("aria-pressed", el.dataset.color === hex ? "true" : "false");
+  });
+}
+
+$("#customColor").addEventListener("input", (e) => {
+  state.customColor = e.target.value;
+  state.color = e.target.value;
+  if (state.tool !== "pen") setTool("pen");
+  paletteEl.querySelectorAll(".swatch").forEach((el) => el.setAttribute("aria-pressed", "false"));
+});
+
+// ---------- Symmetry UI ----------
+document.querySelectorAll(".seg button").forEach((b) => {
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", "false"));
+    b.setAttribute("aria-pressed", "true");
+    state.symmetry = parseInt(b.dataset.sym, 10);
+    drawGuide();
+  });
+});
+
+$("#reflect").addEventListener("change", (e) => {
+  state.reflect = e.target.checked;
+});
+
+// ---------- Size UI ----------
+const sizeInput = $("#size");
+const sizeVal = $("#sizeVal");
+sizeInput.addEventListener("input", () => {
+  state.size = parseInt(sizeInput.value, 10);
+  sizeVal.textContent = state.size;
+  drawCursorPreview();
+});
+
+// ---------- Tool UI ----------
+function setTool(t) {
+  state.tool = t;
+  $("#penBtn").setAttribute("aria-pressed", t === "pen" ? "true" : "false");
+  $("#eraserBtn").setAttribute("aria-pressed", t === "eraser" ? "true" : "false");
+}
+$("#penBtn").addEventListener("click", () => setTool("pen"));
+$("#eraserBtn").addEventListener("click", () => setTool("eraser"));
+
+// ---------- Undo / Clear ----------
+$("#undoBtn").addEventListener("click", undo);
+function undo() {
+  if (state.strokes.length === 0) {
+    showToast("되돌릴 선이 없습니다");
+    return;
+  }
+  state.strokes.pop();
+  redrawAll();
+}
+
+$("#clearBtn").addEventListener("click", () => openConfirm());
+const confirmBackdrop = $("#confirm");
+$("#confirmCancel").addEventListener("click", closeConfirm);
+$("#confirmOk").addEventListener("click", () => {
+  state.strokes = [];
+  redrawAll();
+  closeConfirm();
+  showToast("전체 지웠습니다");
+});
+function openConfirm() {
+  if (state.strokes.length === 0) {
+    showToast("이미 빈 화면입니다");
+    return;
+  }
+  confirmBackdrop.classList.add("open");
+  $("#confirmCancel").focus();
+}
+function closeConfirm() {
+  confirmBackdrop.classList.remove("open");
+}
+confirmBackdrop.addEventListener("click", (e) => {
+  if (e.target === confirmBackdrop) closeConfirm();
+});
+
+// ---------- Templates UI ----------
+const tplEl = $("#templates");
+TEMPLATES.forEach((t, idx) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "tpl";
+  b.setAttribute("role", "radio");
+  b.setAttribute("aria-label", t.label + " 패턴");
+  b.setAttribute("aria-pressed", state.template === t.id ? "true" : "false");
+  b.dataset.tpl = t.id;
+  b.innerHTML = templateThumb(t.id) + `<span>${t.label}</span>`;
+  b.addEventListener("click", () => selectTemplate(t.id));
+  tplEl.appendChild(b);
+});
+function selectTemplate(id) {
+  state.template = id;
+  tplEl.querySelectorAll(".tpl").forEach((el) =>
+    el.setAttribute("aria-pressed", el.dataset.tpl === id ? "true" : "false"));
+  drawGuide();
+}
+function templateThumb(id) {
+  const stroke = "#9aa";
+  const SW = 40;
+  const c = SW / 2;
+  switch (id) {
+    case "blank":
+      return `<svg viewBox="0 0 ${SW} ${SW}" aria-hidden="true"><circle cx="${c}" cy="${c}" r="1.2" fill="${stroke}"/></svg>`;
+    case "rings":
+      return `<svg viewBox="0 0 ${SW} ${SW}" aria-hidden="true">
+        <circle cx="${c}" cy="${c}" r="6" stroke="${stroke}" fill="none"/>
+        <circle cx="${c}" cy="${c}" r="12" stroke="${stroke}" fill="none"/>
+        <circle cx="${c}" cy="${c}" r="18" stroke="${stroke}" fill="none"/>
+      </svg>`;
+    case "rays":
+      let raysSvg = `<svg viewBox="0 0 ${SW} ${SW}" aria-hidden="true">`;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        raysSvg += `<line x1="${c}" y1="${c}" x2="${c + Math.cos(a) * 18}" y2="${c + Math.sin(a) * 18}" stroke="${stroke}"/>`;
+      }
+      raysSvg += `</svg>`;
+      return raysSvg;
+    case "grid":
+      return `<svg viewBox="0 0 ${SW} ${SW}" aria-hidden="true">
+        <circle cx="${c}" cy="${c}" r="14" stroke="${stroke}" fill="none"/>
+        <circle cx="${c}" cy="${c}" r="7" stroke="${stroke}" fill="none"/>
+        <line x1="${c}" y1="2" x2="${c}" y2="${SW-2}" stroke="${stroke}"/>
+        <line x1="2" y1="${c}" x2="${SW-2}" y2="${c}" stroke="${stroke}"/>
+      </svg>`;
+    case "petals":
+      let petalsSvg = `<svg viewBox="0 0 ${SW} ${SW}" aria-hidden="true">`;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * 360;
+        petalsSvg += `<ellipse cx="${c + 10}" cy="${c}" rx="7" ry="3" stroke="${stroke}" fill="none" transform="rotate(${a} ${c} ${c})"/>`;
+      }
+      petalsSvg += `</svg>`;
+      return petalsSvg;
+  }
+  return "";
+}
+
+// ---------- Save PNG ----------
+$("#includeGuide").addEventListener("change", (e) => {
+  state.includeGuide = e.target.checked;
+});
+$("#saveBtn").addEventListener("click", savePNG);
+
+function savePNG() {
+  if (state.strokes.length === 0 && !state.includeGuide) {
+    showToast("빈 화면입니다. 먼저 그려보세요");
+    return;
+  }
+  const out = document.createElement("canvas");
+  out.width = SIZE * DPR;
+  out.height = SIZE * DPR;
+  const ctx = out.getContext("2d");
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  // dark background
+  ctx.fillStyle = "#0a0a0a";
+  ctx.fillRect(0, 0, SIZE, SIZE);
+  if (state.includeGuide) {
+    ctx.globalAlpha = 0.18;
+    ctx.drawImage(bg, 0, 0, SIZE, SIZE);
+    ctx.globalAlpha = 1;
+  }
+  ctx.drawImage(ink, 0, 0, SIZE, SIZE);
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  const url = out.toDataURL("image/png");
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `mandara-${stamp}.png`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => a.remove(), 0);
+  showToast("PNG 저장 완료");
+}
+
+// ---------- Cursor preview ----------
+let cursorPos = null;
+ink.addEventListener("pointermove", (e) => {
+  cursorPos = pointerPos(e);
+  drawCursorPreview();
+});
+ink.addEventListener("pointerleave", () => {
+  cursorPos = null;
+  curCtx.clearRect(0, 0, SIZE, SIZE);
+});
+function drawCursorPreview() {
+  curCtx.clearRect(0, 0, SIZE, SIZE);
+  if (!cursorPos) return;
+  curCtx.save();
+  curCtx.strokeStyle = "#ffffff";
+  curCtx.lineWidth = 1;
+  curCtx.beginPath();
+  curCtx.arc(cursorPos[0], cursorPos[1], state.size / 2, 0, Math.PI * 2);
+  curCtx.stroke();
+  curCtx.restore();
+}
+
+// ---------- Toast ----------
+let toastTimer = null;
+function showToast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 1600);
+}
+
+// ---------- Keyboard ----------
+document.addEventListener("keydown", (e) => {
+  // ignore if user typing in input
+  const tag = (e.target && e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea") return;
+  if (confirmBackdrop.classList.contains("open")) {
+    if (e.key === "Escape") closeConfirm();
+    return;
+  }
+  if (e.key === "u" || e.key === "U") { undo(); }
+  else if (e.key === "c" || e.key === "C") { openConfirm(); }
+  else if (e.key === "s" || e.key === "S") { e.preventDefault(); savePNG(); }
+  else if (e.key === "[") { sizeInput.value = Math.max(2, state.size - 2); sizeInput.dispatchEvent(new Event("input")); }
+  else if (e.key === "]") { sizeInput.value = Math.min(24, state.size + 2); sizeInput.dispatchEvent(new Event("input")); }
+  else if (e.key >= "1" && e.key <= "5") {
+    const idx = parseInt(e.key, 10) - 1;
+    if (TEMPLATES[idx]) selectTemplate(TEMPLATES[idx].id);
+  }
+});
+
+// ---------- Init ----------
+selectColor(state.color);
+setTool("pen");
+selectTemplate("blank");
+resize();
+</script>
+</body>
+</html>
